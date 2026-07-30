@@ -1,0 +1,14 @@
+{
+  "name": "voicedocreader",
+  "version": "1.0.0",
+  "description": "Voice Assisted Document Reader",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^latest"
+  }
+}
