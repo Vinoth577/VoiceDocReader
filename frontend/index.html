@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VoiceDoc Reader</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand-block">
+                <div class="brand-icon">V</div>
+                <div>
+                    <h1>VoiceDoc Reader</h1>
+                    <p>Open, read, and listen to your documents</p>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button id="openBtn" class="primary-btn">Open PDF</button>
+            </div>
+        </header>
+
+        <div class="toolbar">
+            <button id="prevBtn" class="tool-btn" aria-label="Previous page" title="Previous page (Left Arrow)">◀ Previous</button>
+            <button id="nextBtn" class="tool-btn" aria-label="Next page" title="Next page (Right Arrow)">Next ▶</button>
+            <button id="zoomOutBtn" class="tool-btn" aria-label="Zoom out">−</button>
+            <button id="zoomInBtn" class="tool-btn" aria-label="Zoom in">＋</button>
+            <button id="readBtn" class="tool-btn accent" aria-label="Read page aloud">🔊 Read</button>
+            <button id="voiceBtn" class="tool-btn accent" aria-label="Voice commands">🎙️ Voice</button>
+            <div id="pageInfo" class="page-info">No document loaded</div>
+            <div id="voiceStatus" class="voice-status">Voice off</div>
+        </div>
+
+        <main class="viewer-panel">
+            <div id="emptyState" class="empty-state">
+                <div class="empty-card">
+                    <h2>No PDF selected</h2>
+                    <p>Choose a PDF to start reading.</p>
+                </div>
+            </div>
+            <canvas id="pdfCanvas"></canvas>
+        </main>
+    </div>
+
+    <script type="module" src="./renderer.js"></script>
+</body>
+</html>
