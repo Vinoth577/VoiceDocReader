@@ -1,25 +1,34 @@
 # Handoff
 
-## Phase 2 ó Shared application actions
+## Agreed behavior
 
-- Split renderer state into document, viewer, and listening state.
-- Routed page navigation, manual zoom, fit modes, and PDF text search through shared renderer actions; toolbar and keyboard navigation use the common page action.
-- Added fit width/height controls and case-insensitive search with result cycling and page feedback. Search scans extracted PDF text and navigates to matching pages; text highlighting is not included.
-- Preserved PDF opening, page announcements, and read-aloud as separate behavior. Existing voice dispatch is not redesigned in this phase.
-- Verification: reviewed active renderer/UI wiring and current working tree changes. Runtime testing was not run.
-## Phase 3 ‚Äî Voice recognition and command dispatch
+- Auto-listening is a persisted preference; start after a PDF opens and stop when it closes.
+- Search ignores case, supports phrases, navigates to matches, and cycles matches. No text highlighting.
+- Fit width/height remain active through page changes and resize; manual zoom exits fit mode.
+- Navigation requires explicit page wording; bare numbers do not navigate.
+- Keep spoken page announcements and keep read-aloud separate from command recognition.
+- Support Windows and Linux. Windows uses local System.Speech; Linux depends on Chromium Web Speech availability.
 
-- Added `frontend/voice-commands.js` as the single transcript normalizer and typed command parser. It requires explicit navigation wording, supports spoken page number forms, search phrases, zoom, and fit commands, and returns `NO_MATCH` for unrelated speech. Read aloud is no longer a voice command.
-- Routed recognized commands through the Phase 2 shared page, zoom, fit, and search actions. Invalid/out-of-range pages and no-match utterances do not trigger unrelated actions.
-- Expanded the Windows recognizer grammar for the agreed command set and variable dictation after ‚Äúsearch‚Äù; removed the bare-number grammar and report confidence for renderer-side rejection of low-confidence results.
-- Added Linux recognition via Chromium Web Speech when available, using the same transcript parser/dispatcher. Unsupported Linux builds report an actionable status.
-- Kept manual listening lifecycle events synchronized with the recognizer callbacks and retained existing automatic page announcements/read-aloud behavior.
-- Verification: source-level review only; runtime verification on Windows and Linux has not been performed. Windows offline recognition requires an installed English System.Speech recognizer; Linux requires an Electron/Chromium Web Speech implementation and its configured speech service.
+## Phase 2 ó Shared actions
 
+- Split document, viewer, and listening state. Shared actions serve toolbar, keyboard, and voice paths.
+- Added fit modes, case-insensitive PDF text search, match cycling, and page feedback. Preserved PDF opening and read-aloud.
+- Verification: source review; no runtime check.
 
-## Phase 4 - Document/viewer capabilities and auto-listening
+## Phase 3 ó Voice
 
-- Added a separate auto-listen preference, persisted in Electron's user data directory and loaded at startup. When enabled, recognition starts after a PDF loads; manual listening remains available independently.
-- Added Close PDF, which stops the active recognizer and clears document/search state. The manual voice button remains unavailable without an open PDF, matching the agreed listening scope.
-- Case-insensitive PDF text search cycles through page matches, and fit width/height recalculates after page changes and window resize.
-- Verification: git diff --check passed. Runtime verification on Windows and Linux has not been performed.
+- Added `frontend/voice-commands.js` for normalization and typed parsing of navigation, search, zoom, and fit commands. Unknown speech and unqualified numbers do nothing.
+- Added Windows grammar and Linux Chromium Web Speech integration. Voice commands do not invoke read-aloud.
+- Verification: source review only. Windows requires an installed English recognizer and microphone. Linux speech depends on the Electron/Chromium build and configured speech service.
+
+## Phase 4 ó Document/viewer and auto-listening
+
+- Persisted auto-listen preference; starts after PDF load. Close PDF stops recognition and clears document/search state.
+- Search cycles case-insensitive page matches; fit recalculates on page change and resize.
+- Verification: `git diff --check` passed; native runtime not checked.
+
+## Phase 5 ó Verification and documentation
+
+- Fixed Linux backend selection: renderer now selects Chromium Web Speech based on the platform instead of routing Linux through Windows IPC.
+- Updated README with current controls, command examples, preference behavior, and Windows/Linux limitations.
+- Verification: source checks and `git diff --check` passed. Native Windows/Linux GUI and microphone acceptance walkthroughs remain unverified in this environment; see platform limitations above.

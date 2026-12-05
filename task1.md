@@ -55,3 +55,7 @@ once u fully clarified , then build the complete software
 
 at each milestone report the changes in handoff md. keep this compact as possible without context bloating.  
 
+
+## Implementation status
+
+The migration phases 2–5 are implemented in the current workspace. See `handoff.md` for the compact milestone log. Phase 5 source-level checks and documentation updates are complete; Windows and Linux GUI/microphone acceptance walkthroughs still require those native environments.

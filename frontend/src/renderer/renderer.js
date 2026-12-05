@@ -1,7 +1,7 @@
-import * as pdfjsLib from "./node_modules/pdfjs-dist/build/pdf.mjs";
+import * as pdfjsLib from "../../node_modules/pdfjs-dist/build/pdf.mjs";
 import { parseVoiceCommand, normalizeTranscript } from "./voice-commands.js";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./node_modules/pdfjs-dist/build/pdf.worker.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
 
 const canvas = document.getElementById("pdfCanvas");
 const ctx = canvas.getContext("2d");
@@ -43,6 +43,7 @@ const listeningState = {
 };
 
 const voiceSupported = window.electronAPI.supportsVoiceRecognition;
+const voicePlatform = window.electronAPI.voicePlatform;
 let linuxRecognizer = null;
 
 function setupVoiceRecognition() {
@@ -160,7 +161,7 @@ function toggleVoiceRecognition() {
     voiceStatus.textContent = "Starting voice recognition...";
     listeningState.active = true;
     voiceBtn.textContent = "🎙️ Stop";
-    if (window.electronAPI.onVoiceRecognitionEvent) window.electronAPI.startVoiceRecognition().then((result) => {
+    if (voicePlatform === "win32") window.electronAPI.startVoiceRecognition().then((result) => {
         if (result?.error) {
             throw new Error(result.error);
         }

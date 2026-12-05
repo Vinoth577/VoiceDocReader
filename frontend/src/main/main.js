@@ -46,7 +46,7 @@ function createWindow() {
     });
 
     win.setMenuBarVisibility(false);
-    win.loadFile(path.join(__dirname, "index.html"));
+    win.loadFile(path.join(__dirname, "../renderer/index.html"));
     win.on("closed", stopVoiceRecognition);
 }
 
@@ -104,7 +104,7 @@ ipcMain.handle("start-voice-recognition", (event) => {
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        path.join(__dirname, "windows-speech.ps1")
+        path.join(__dirname, "../platform/windows-speech.ps1")
     ], {
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"]

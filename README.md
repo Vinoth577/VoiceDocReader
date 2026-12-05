@@ -1,36 +1,46 @@
-# VoiceDoc Reader
+﻿# VoiceDoc Reader
 
-VoiceDoc Reader is a lightweight Electron desktop app for opening PDF files, browsing pages, adjusting zoom, and listening to the current page using browser speech synthesis.
+VoiceDoc Reader is an Electron desktop app for opening and browsing PDFs, searching extracted text, controlling the viewer by voice, and reading the current page aloud.
 
 ## Features
 
-- Open a PDF from the local machine
-- View pages in the app window
-- Move between pages
-- Navigate by voice: say "next page", "previous page", or "go to page 5"
-- Zoom in and out
-- Read the current page aloud
+- Open and view local PDF files
+- Navigate pages with toolbar buttons, arrow keys, or voice
+- Zoom manually or fit a page to width/height
+- Search extracted PDF text case-insensitively and cycle through matching pages
+- Use manual continuous listening or persist auto-listen for when a PDF opens
+- Read the current page aloud independently from voice commands
+- Hear a “Page N” announcement when a page renders
 
-## Voice navigation
+## Voice commands
 
-On Windows, open a PDF, select **Voice**, then say **"next page"**, **"previous page"**, or **"go to page 5"** (replace 5 with the page you want). Recognition uses the English speech recognizer installed with Windows and processes commands locally. Press **Voice** again for each command. Windows must have an English speech recognizer and a working microphone available.
+Open a PDF, then select **Voice** to start continuous listening. Select **Stop** to stop. Enable **Auto-listen when PDF opens** to remember that preference across app restarts; listening starts after a PDF opens and stops when it closes.
+
+Supported phrases include:
+
+- `next page`, `previous page`
+- `go to page five`, `go to page 5`, `page number five` (bare numbers are ignored)
+- `search for quarterly results` (case-insensitive; repeat search or use the match buttons to cycle)
+- `zoom in`, `zoom out`, `fit to width`, `fit to height`
+
+Voice commands do not start read-aloud. Use **Read** separately. Page changes retain the spoken “Page N” announcement.
+
+Windows uses the installed English Windows speech recognizer through System.Speech and processes recognition locally. It requires microphone access and an installed English recognizer. Linux uses Chromium Web Speech when the Electron build and speech service provide it; availability depends on the Linux environment and may require a network-configured speech provider. This project does not bundle an offline Linux recognizer. Other platforms do not support voice commands.
 
 ## Run locally
 
-1. Open PowerShell in the project folder.
-2. Go to the frontend app directory:
-   `cd frontend`
-3. Install dependencies if needed:
-   `npm install`
-4. Start the app:
-   `npm start`
-
-Windows voice navigation needs an English speech recognizer installed in Windows and microphone access enabled for desktop apps. The app uses that recognizer locally; it does not send audio to an online service.
+1. Open a terminal in the project folder.
+2. Go to the frontend app directory: `cd frontend`
+3. Install dependencies if needed: `npm install`
+4. Start the app: `npm start`
 
 ## Project structure
 
-- `frontend/main.js` – Electron app bootstrap and PDF file dialog
-- `frontend/preload.js` – Safe bridge for renderer-to-main communication
-- `frontend/index.html` – App layout
-- `frontend/style.css` – Unified styling
-- `frontend/renderer.js` – PDF rendering and voice controls
+- `frontend/src/main/` — Electron bootstrap and isolated preload bridge
+- `frontend/src/main/utils/` — Small main-process utility modules
+- `frontend/src/renderer/` — App markup, styling, PDF rendering, search, and voice command logic
+- `frontend/src/platform/` — Windows System.Speech recognizer script
+- `frontend/package.json` — Electron app scripts, dependencies, and packaging configuration
+- `frontend/viewer/` and `viewer/` — Empty PDF.js viewer placeholders; the app uses `pdfjs-dist` from npm instead
+
+`frontend/src/main/utils/backend.js`, `frontend/src/main/utils/filemanager.js`, and `frontend/src/renderer/pdf.js` are standalone helpers and are not currently imported by the app.
