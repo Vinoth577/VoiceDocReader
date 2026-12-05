@@ -112,6 +112,11 @@ public static class VoiceDocSpeechListener
         pageGrammar.Append(new Choices("go to page", "jump to page", "page", "go to", "page number", "page no", "go to page number", "go to page no"));
         pageGrammar.Append(pageNumbers);
         engine.LoadGrammar(new Grammar(pageGrammar));
+        var relativePageGrammar = new GrammarBuilder();
+        relativePageGrammar.Culture = recognizer.Culture;
+        relativePageGrammar.Append(new Choices("next page", "previous page"));
+        relativePageGrammar.Append(pageNumbers);
+        engine.LoadGrammar(new Grammar(relativePageGrammar));
         engine.LoadGrammar(new Grammar(searchGrammar));
         return engine;
     }

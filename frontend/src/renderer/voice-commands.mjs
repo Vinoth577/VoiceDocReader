@@ -27,6 +27,11 @@ function parseNumber(value) {
 
 export function parseVoiceCommand(transcript) {
     const text = normalizeTranscript(transcript);
+    const relativePage = text.match(/^(?:next|previous|prev) page (\d+(?:\s+\w+)*|[a-z-]+(?:\s+[a-z-]+)*)$/);
+    if (relativePage) {
+        const pageNumber = parseNumber(relativePage[1]);
+        if (pageNumber !== null) return { type: "GO_TO_PAGE", pageNumber };
+    }
     if (/^(?:next(?: page)?|go to next page|go next page)$/.test(text)) return { type: "NEXT_PAGE" };
     if (/^(?:previous(?: page)?|prev(?:ious)? page|go to previous page|go back|back)$/.test(text)) return { type: "PREVIOUS_PAGE" };
     if (/^(?:zoom in|increase zoom|larger)$/.test(text)) return { type: "ZOOM_IN" };

@@ -71,7 +71,7 @@ function handleVoiceRecognitionEvent(event) {
         const match = findClosestVoiceCommand(transcript);
         if (match.command.type === "NO_MATCH" || match.confidence < 0.9) {
             voiceStatus.textContent = match.phrase
-                ? `Did you mean “${match.phrase}”? Say that command clearly.`
+                ? `Closest command: "${match.phrase}" (${Math.round(match.confidence * 100)}% match). Say it clearly to run.`
                 : "No command recognized. Try next page, search for…, or fit to width.";
             return;
         }
@@ -137,9 +137,18 @@ async function dispatchVoiceCommand(command) {
         return;
     }
     if (!documentState.pdf) { voiceStatus.textContent = "Open a PDF first"; return; }
+    voiceStatus.textContent = `Command: ${command.type}${command.pageNumber ? ` (${command.pageNumber})` : ""}`;
     switch (command.type) {
-        case "NEXT_PAGE": await changePage(documentState.pageNum + 1); break;
-        case "PREVIOUS_PAGE": await changePage(documentState.pageNum - 1); break;
+        case "NEXT_PAGE": {
+            const moved = await changePage(documentState.pageNum + 1);
+            voiceStatus.textContent = moved ? `Moved to page ${documentState.pageNum}` : `Already on the last page (${documentState.pageNum})`;
+            break;
+        }
+        case "PREVIOUS_PAGE": {
+            const moved = await changePage(documentState.pageNum - 1);
+            voiceStatus.textContent = moved ? `Moved to page ${documentState.pageNum}` : `Already on the first page (${documentState.pageNum})`;
+            break;
+        }
         case "GO_TO_PAGE": await navigateFromVoice(command.pageNumber); break;
         case "ZOOM_IN": await setManualZoom(viewerState.zoom + 0.2); break;
         case "ZOOM_OUT": await setManualZoom(viewerState.zoom - 0.2); break;
@@ -245,7 +254,7 @@ function updateNavigationButtons() {
 
 async function changePage(pageNumber) {
     if (!documentState.pdf || pageNumber < 1 || pageNumber > documentState.pdf.numPages || pageNumber === documentState.pageNum) {
-        return;
+        return false;
     }
 
     documentState.pageNum = pageNumber;
@@ -253,6 +262,7 @@ async function changePage(pageNumber) {
         viewerState.zoom = await calculateFitScale(documentState.pageNum, viewerState.fitMode);
     }
     await renderPage();
+    return true;
 }
 
 async function calculateFitScale(pageNumber, mode) {

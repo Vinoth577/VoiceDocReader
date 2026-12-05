@@ -15,6 +15,8 @@ test("parses page navigation phrases and spoken numbers", () => {
         assert.deepEqual(parseVoiceCommand(phrase), { type: "PREVIOUS_PAGE" });
     }
     assert.deepEqual(parseVoiceCommand("go to page 5"), { type: "GO_TO_PAGE", pageNumber: 5 });
+    assert.deepEqual(parseVoiceCommand("next page 12"), { type: "GO_TO_PAGE", pageNumber: 12 });
+    assert.deepEqual(parseVoiceCommand("previous page twenty one"), { type: "GO_TO_PAGE", pageNumber: 21 });
     assert.deepEqual(parseVoiceCommand("page number twenty one"), { type: "GO_TO_PAGE", pageNumber: 21 });
     assert.deepEqual(parseVoiceCommand("jump to page one hundred and two"), { type: "GO_TO_PAGE", pageNumber: 102 });
 });
@@ -38,5 +40,7 @@ test("suggests and scores the closest supported spoken command", () => {
     assert.equal(close.phrase, "next page");
     assert.ok(close.confidence >= 0.9);
     assert.deepEqual(close.command, { type: "NEXT_PAGE" });
-    assert.equal(findClosestVoiceCommand("open the blue ocean").command.type, "NO_MATCH");
+    const distant = findClosestVoiceCommand("open the blue ocean");
+    assert.ok(distant.phrase);
+    assert.ok(distant.confidence < 0.9);
 });
