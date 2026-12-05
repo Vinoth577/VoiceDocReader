@@ -1,4 +1,5 @@
 import * as pdfjsLib from "./node_modules/pdfjs-dist/build/pdf.mjs";
+import { parseVoiceCommand, normalizeTranscript } from "./voice-commands.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./node_modules/pdfjs-dist/build/pdf.worker.mjs";
 
@@ -39,30 +40,31 @@ const listeningState = {
     active: false
 };
 
-const voiceSupported = window.electronAPI.supportsOfflineVoiceRecognition;
+const voiceSupported = window.electronAPI.supportsVoiceRecognition;
+let linuxRecognizer = null;
 
 function setupVoiceRecognition() {
     if (!voiceSupported) {
-        voiceStatus.textContent = "Windows offline voice recognition only";
+        voiceStatus.textContent = "Voice recognition is unavailable on this platform";
         return;
     }
 
-    voiceStatus.textContent = "Offline voice ready";
-    window.electronAPI.onVoiceRecognitionEvent(handleVoiceRecognitionEvent);
+    voiceStatus.textContent = "Voice ready";
+    if (window.electronAPI.onVoiceRecognitionEvent) window.electronAPI.onVoiceRecognitionEvent(handleVoiceRecognitionEvent);
 }
 
 function handleVoiceRecognitionEvent(event) {
     if (event.type === "ready") {
         listeningState.active = true;
-        voiceStatus.textContent = "Listening: say next page, previous page, or go to page 5";
+        voiceStatus.textContent = "Listening: navigation, search, zoom, or fit commands";
         voiceBtn.textContent = "🎙️ Stop";
         return;
     }
 
     if (event.type === "result") {
-        const transcript = event.text.trim().toLowerCase();
+        const transcript = normalizeTranscript(event.text);
         voiceStatus.textContent = `Heard: ${transcript}`;
-        applyVoiceCommand(transcript).catch((error) => {
+        dispatchVoiceCommand(parseVoiceCommand(transcript)).catch((error) => {
             console.error("Failed to apply voice command:", error);
             voiceStatus.textContent = "Unable to apply voice command";
         });
@@ -70,7 +72,7 @@ function handleVoiceRecognitionEvent(event) {
     }
 
     if (event.type === "no-match") {
-        voiceStatus.textContent = "No command recognized. Press Voice and try again.";
+        voiceStatus.textContent = "No command recognized. Try a supported voice command.";
         return;
     }
 
@@ -78,7 +80,7 @@ function handleVoiceRecognitionEvent(event) {
         listeningState.active = false;
         voiceBtn.textContent = "🎙️ Voice";
         voiceStatus.textContent = event.message;
-        console.error("Windows speech recognition error:", event.message);
+        console.error("Speech recognition error:", event.message);
         return;
     }
 
@@ -86,75 +88,13 @@ function handleVoiceRecognitionEvent(event) {
         listeningState.active = false;
         voiceBtn.textContent = "🎙️ Voice";
         if (voiceStatus.textContent.startsWith("Listening:") || voiceStatus.textContent.startsWith("Starting")) {
-            voiceStatus.textContent = "Offline voice ready";
+            voiceStatus.textContent = "Voice ready";
         }
     }
-}
-
-const spokenNumberValues = {
-    zero: 0,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-    thirteen: 13,
-    fourteen: 14,
-    fifteen: 15,
-    sixteen: 16,
-    seventeen: 17,
-    eighteen: 18,
-    nineteen: 19,
-    twenty: 20,
-    thirty: 30,
-    forty: 40,
-    fifty: 50,
-    sixty: 60,
-    seventy: 70,
-    eighty: 80,
-    ninety: 90
-};
-
-function parseSpokenPageNumber(value) {
-    const normalized = value
-        .toLowerCase()
-        .replace(/-/g, " ")
-        .replace(/\b(?:and|page|number)\b/g, " ")
-        .trim();
-
-    if (/^\d+$/.test(normalized)) {
-        return Number(normalized);
-    }
-
-    const words = normalized.split(/\s+/);
-    let total = 0;
-    let current = 0;
-
-    for (const word of words) {
-        if (Object.prototype.hasOwnProperty.call(spokenNumberValues, word)) {
-            current += spokenNumberValues[word];
-        } else if (word === "hundred") {
-            current = Math.max(1, current) * 100;
-        } else if (word === "thousand") {
-            total += Math.max(1, current) * 1000;
-            current = 0;
-        } else {
-            return null;
-        }
-    }
-
-    const pageNumber = total + current;
-    return Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber : null;
 }
 
 async function navigateFromVoice(pageNumber) {
+    if (!documentState.pdf) return;
     if (pageNumber < 1 || pageNumber > documentState.pdf.numPages) {
         voiceStatus.textContent = `Choose a page from 1 to ${documentState.pdf.numPages}`;
         return;
@@ -174,80 +114,51 @@ async function navigateFromVoice(pageNumber) {
     }
 }
 
-async function applyVoiceCommand(command) {
-    if (!documentState.pdf) {
-        voiceStatus.textContent = "Open a PDF first";
+async function dispatchVoiceCommand(command) {
+    if (!command || command.type === "NO_MATCH") {
+        voiceStatus.textContent = "No command recognized. Try next page, search for…, or fit to width.";
         return;
     }
-
-    if (voiceBtn.disabled) {
-        return;
+    if (!documentState.pdf) { voiceStatus.textContent = "Open a PDF first"; return; }
+    switch (command.type) {
+        case "NEXT_PAGE": await changePage(documentState.pageNum + 1); break;
+        case "PREVIOUS_PAGE": await changePage(documentState.pageNum - 1); break;
+        case "GO_TO_PAGE": await navigateFromVoice(command.pageNumber); break;
+        case "ZOOM_IN": await setManualZoom(viewerState.zoom + 0.2); break;
+        case "ZOOM_OUT": await setManualZoom(viewerState.zoom - 0.2); break;
+        case "FIT_WIDTH": await setFitMode("width"); break;
+        case "FIT_HEIGHT": await setFitMode("height"); break;
+        case "SEARCH":
+            searchInput.value = command.query;
+            await searchDocument(command.query, 1);
+            voiceStatus.textContent = `Searching for ${command.query}`;
+            break;
+        default: voiceStatus.textContent = "No command recognized.";
     }
-
-    const normalized = command.trim().toLowerCase();
-
-    const nextMatch = /\b(?:next(?: page)?|go forward|forward)\b/.test(normalized);
-    const previousMatch = /\b(?:previous|prev|prior|back)(?: page)?\b|\bgo back\b/.test(normalized);
-    const zoomInMatch = /\b(?:zoom in|increase zoom|larger)\b/.test(normalized);
-    const zoomOutMatch = /\b(?:zoom out|decrease zoom|smaller)\b/.test(normalized);
-    const readMatch = /\b(?:read page|read aloud|read this page|read it)\b/.test(normalized);
-    const pageMatch = normalized.match(/\b(?:go to|jump to)\s+(.+)$/) || normalized.match(/\bpage\s+(.+)$/);
-
-    if (previousMatch) {
-        await navigateFromVoice(documentState.pageNum - 1);
-        return;
-    }
-
-    if (nextMatch) {
-        await navigateFromVoice(documentState.pageNum + 1);
-        return;
-    }
-
-    if (zoomInMatch) {
-        setManualZoom(viewerState.zoom + 0.2).catch((error) => console.error("Failed to zoom in:", error));
-        return;
-    }
-
-    if (zoomOutMatch) {
-        setManualZoom(viewerState.zoom - 0.2).catch((error) => console.error("Failed to zoom out:", error));
-        return;
-    }
-
-    if (readMatch) {
-        readCurrentPage();
-        return;
-    }
-
-    const pageNumber = parseSpokenPageNumber(pageMatch ? pageMatch[1] : normalized);
-    if (pageNumber !== null) {
-        await navigateFromVoice(pageNumber);
-        return;
-    }
-
-    voiceStatus.textContent = "Say next page, previous page, or go to page 5";
 }
 
 function toggleVoiceRecognition() {
     if (!voiceSupported) {
-        voiceStatus.textContent = "Windows offline voice recognition only";
+        voiceStatus.textContent = "Voice recognition is unavailable on this platform";
         return;
     }
 
     if (listeningState.active) {
-        window.electronAPI.stopVoiceRecognition().catch((error) => {
-            console.error("Failed to stop Windows speech recognition:", error);
+        if (linuxRecognizer) { linuxRecognizer.stop(); linuxRecognizer = null; }
+        else window.electronAPI.stopVoiceRecognition().catch((error) => {
+            console.error("Failed to stop speech recognition:", error);
             voiceStatus.textContent = "Could not stop voice recognition";
         });
         listeningState.active = false;
-        voiceStatus.textContent = "Offline voice ready";
+        voiceStatus.textContent = "Voice ready";
         voiceBtn.textContent = "🎙️ Voice";
         return;
     }
 
-    voiceStatus.textContent = "Starting Windows offline voice recognition...";
+    voiceStatus.textContent = "Starting voice recognition...";
     listeningState.active = true;
     voiceBtn.textContent = "🎙️ Stop";
-    window.electronAPI.startVoiceRecognition().then((result) => {
+    if (window.electronAPI.onVoiceRecognitionEvent) window.electronAPI.startVoiceRecognition().then((result) => {
         if (result?.error) {
             throw new Error(result.error);
         }
@@ -255,8 +166,29 @@ function toggleVoiceRecognition() {
         listeningState.active = false;
         voiceBtn.textContent = "🎙️ Voice";
         voiceStatus.textContent = error.message || "Could not start offline voice recognition";
-        console.error("Failed to start Windows speech recognition:", error);
+        console.error("Failed to start speech recognition:", error);
     });
+    else startLinuxRecognition();
+}
+
+function startLinuxRecognition() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+        listeningState.active = false; voiceBtn.textContent = "🎙️ Voice";
+        voiceStatus.textContent = "Speech recognition is unavailable. Install a Linux speech service/browser build that supports Web Speech.";
+        return;
+    }
+    const recognizer = new Recognition();
+    linuxRecognizer = recognizer;
+    recognizer.lang = "en-US"; recognizer.continuous = true; recognizer.interimResults = false;
+    recognizer.onstart = () => handleVoiceRecognitionEvent({ type: "ready" });
+    recognizer.onresult = (event) => {
+        const result = event.results[event.results.length - 1];
+        if (result.isFinal) handleVoiceRecognitionEvent({ type: "result", text: result[0].transcript, confidence: result[0].confidence });
+    };
+    recognizer.onerror = (event) => handleVoiceRecognitionEvent({ type: "error", message: `Speech recognition error: ${event.error}` });
+    recognizer.onend = () => { if (linuxRecognizer === recognizer) { linuxRecognizer = null; handleVoiceRecognitionEvent({ type: "stopped" }); } };
+    try { recognizer.start(); } catch (error) { handleVoiceRecognitionEvent({ type: "error", message: error.message }); }
 }
 
 function announcePageNumber() {

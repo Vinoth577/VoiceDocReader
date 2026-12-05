@@ -16,7 +16,7 @@ public static class VoiceDocSpeechListener
 {
     private static readonly object OutputLock = new object();
 
-    private static void Send(string type, string value = null)
+    private static void Send(string type, string value = null, double? confidence = null)
     {
         string message = "{\"type\":\"" + Escape(type) + "\"";
         if (value != null)
@@ -26,6 +26,8 @@ public static class VoiceDocSpeechListener
             else
                 message += ",\"text\":\"" + Escape(value) + "\"";
         }
+        if (confidence.HasValue)
+            message += ",\"confidence\":" + confidence.Value.ToString(CultureInfo.InvariantCulture);
         message += "}";
         lock (OutputLock)
         {
@@ -85,7 +87,7 @@ public static class VoiceDocSpeechListener
             "prior", "prior page", "back", "go back",
             "zoom in", "increase zoom", "larger",
             "zoom out", "decrease zoom", "smaller",
-            "read page", "read aloud", "read this page", "read it"
+            "fit to width", "fit to height"
         };
 
         var commandGrammar = new GrammarBuilder(new Choices(commands));
@@ -101,15 +103,16 @@ public static class VoiceDocSpeechListener
         var engine = new SpeechRecognitionEngine(recognizer);
         engine.LoadGrammar(new Grammar(commandGrammar));
 
+        var searchGrammar = new GrammarBuilder();
+        searchGrammar.Culture = recognizer.Culture;
+        searchGrammar.Append(new Choices("search", "search for"));
+        searchGrammar.AppendDictation();
         var pageGrammar = new GrammarBuilder();
         pageGrammar.Culture = recognizer.Culture;
-        pageGrammar.Append(new Choices("go to page", "jump to page", "page"));
+        pageGrammar.Append(new Choices("go to page", "jump to page", "page", "go to", "page number", "page no", "go to page number", "go to page no"));
         pageGrammar.Append(pageNumbers);
         engine.LoadGrammar(new Grammar(pageGrammar));
-
-        var bareNumberGrammar = new GrammarBuilder(pageNumbers);
-        bareNumberGrammar.Culture = recognizer.Culture;
-        engine.LoadGrammar(new Grammar(bareNumberGrammar));
+        engine.LoadGrammar(new Grammar(searchGrammar));
         return engine;
     }
 
@@ -139,8 +142,7 @@ public static class VoiceDocSpeechListener
 
             engine.SpeechRecognized += (sender, eventArgs) =>
             {
-                if (eventArgs.Result.Confidence >= 0.25)
-                    Send("result", eventArgs.Result.Text);
+                Send("result", eventArgs.Result.Text, eventArgs.Result.Confidence);
             };
             engine.SpeechRecognitionRejected += (sender, eventArgs) => Send("no-match");
             engine.RecognizeCompleted += (sender, eventArgs) =>

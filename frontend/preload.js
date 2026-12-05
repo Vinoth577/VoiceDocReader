@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("electronAPI", {
     openPDF: () => ipcRenderer.invoke("open-pdf"),
-    supportsOfflineVoiceRecognition: process.platform === "win32",
+    supportsVoiceRecognition: process.platform === "win32" || process.platform === "linux",
     startVoiceRecognition: () => ipcRenderer.invoke("start-voice-recognition"),
     stopVoiceRecognition: () => ipcRenderer.invoke("stop-voice-recognition"),
     onVoiceRecognitionEvent: (callback) => {

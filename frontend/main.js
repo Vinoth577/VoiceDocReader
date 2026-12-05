@@ -73,7 +73,9 @@ ipcMain.handle("start-voice-recognition", (event) => {
         return { error: "Offline voice recognition is only available on Windows." };
     }
 
-    stopVoiceRecognition();
+    if (speechProcess && !speechProcess.killed) {
+        return { started: true, alreadyRunning: true };
+    }
 
     const child = spawn("powershell.exe", [
         "-NoLogo",
@@ -112,7 +114,11 @@ ipcMain.handle("start-voice-recognition", (event) => {
                 if (message.type === "error") {
                     errorEventSent = true;
                 }
-                sendVoiceEvent(event.sender, message);
+                if (message.type === "result" && Number(message.confidence) < 0.35) {
+                    sendVoiceEvent(event.sender, { type: "no-match", reason: "low-confidence" });
+                } else {
+                    sendVoiceEvent(event.sender, message);
+                }
             } catch (error) {
                 console.error("Invalid message from Windows speech recognizer:", error, line);
             }
