@@ -144,6 +144,10 @@ public static class VoiceDocSpeechListener
             {
                 Send("result", eventArgs.Result.Text, eventArgs.Result.Confidence);
             };
+            engine.SpeechHypothesized += (sender, eventArgs) =>
+            {
+                Send("interim", eventArgs.Result.Text, eventArgs.Result.Confidence);
+            };
             engine.SpeechRecognitionRejected += (sender, eventArgs) => Send("no-match");
             engine.RecognizeCompleted += (sender, eventArgs) =>
             {

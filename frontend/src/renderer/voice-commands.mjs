@@ -42,3 +42,38 @@ export function parseVoiceCommand(transcript) {
     }
     return { type: "NO_MATCH" };
 }
+
+const commandExamples = [
+    ["next page", { type: "NEXT_PAGE" }], ["go to next page", { type: "NEXT_PAGE" }],
+    ["previous page", { type: "PREVIOUS_PAGE" }], ["go to previous page", { type: "PREVIOUS_PAGE" }],
+    ["zoom in", { type: "ZOOM_IN" }], ["increase zoom", { type: "ZOOM_IN" }],
+    ["zoom out", { type: "ZOOM_OUT" }], ["decrease zoom", { type: "ZOOM_OUT" }],
+    ["fit to width", { type: "FIT_WIDTH" }], ["fit to height", { type: "FIT_HEIGHT" }]
+];
+
+function similarity(left, right) {
+    const a = normalizeTranscript(left), b = normalizeTranscript(right);
+    if (!a || !b) return 0;
+    const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+        let diagonal = row[0];
+        row[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+            const above = row[j];
+            row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+            diagonal = above;
+        }
+    }
+    return 1 - row[b.length] / Math.max(a.length, b.length);
+}
+
+export function findClosestVoiceCommand(transcript) {
+    const exact = parseVoiceCommand(transcript);
+    if (exact.type !== "NO_MATCH") return { command: exact, phrase: normalizeTranscript(transcript), confidence: 1 };
+    let best = { command: exact, phrase: "", confidence: 0 };
+    for (const [phrase, command] of commandExamples) {
+        const confidence = similarity(transcript, phrase);
+        if (confidence > best.confidence) best = { command, phrase, confidence };
+    }
+    return best;
+}

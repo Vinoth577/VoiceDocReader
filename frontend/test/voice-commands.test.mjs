@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTranscript, parseVoiceCommand } from "../src/renderer/voice-commands.mjs";
+import { normalizeTranscript, parseVoiceCommand, findClosestVoiceCommand } from "../src/renderer/voice-commands.mjs";
 
 test("normalizes case, punctuation, and whitespace", () => {
     assert.equal(normalizeTranscript("  SEARCH, for   Annual Results! "), "search for annual results");
@@ -31,4 +31,12 @@ test("preserves search phrases and rejects ambiguous speech", () => {
     assert.deepEqual(parseVoiceCommand("search annual report"), { type: "SEARCH", query: "annual report" });
     assert.deepEqual(parseVoiceCommand("five"), { type: "NO_MATCH" });
     assert.deepEqual(parseVoiceCommand("open the next page please"), { type: "NO_MATCH" });
+});
+
+test("suggests and scores the closest supported spoken command", () => {
+    const close = findClosestVoiceCommand("next pagee");
+    assert.equal(close.phrase, "next page");
+    assert.ok(close.confidence >= 0.9);
+    assert.deepEqual(close.command, { type: "NEXT_PAGE" });
+    assert.equal(findClosestVoiceCommand("open the blue ocean").command.type, "NO_MATCH");
 });

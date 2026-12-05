@@ -1,5 +1,5 @@
 import * as pdfjsLib from "../../node_modules/pdfjs-dist/build/pdf.mjs";
-import { parseVoiceCommand, normalizeTranscript } from "./voice-commands.mjs";
+import { parseVoiceCommand, normalizeTranscript, findClosestVoiceCommand } from "./voice-commands.mjs";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
 
@@ -14,6 +14,7 @@ const zoomInBtn = document.getElementById("zoomInBtn");
 const readBtn = document.getElementById("readBtn");
 const voiceBtn = document.getElementById("voiceBtn");
 const voiceStatus = document.getElementById("voiceStatus");
+const voiceCaption = document.getElementById("voiceCaption");
 const viewerPanel = document.querySelector(".viewer-panel");
 const searchInput = document.getElementById("searchInput");
 const searchStatus = document.getElementById("searchStatus");
@@ -66,16 +67,29 @@ function handleVoiceRecognitionEvent(event) {
 
     if (event.type === "result") {
         const transcript = normalizeTranscript(event.text);
-        voiceStatus.textContent = `Heard: ${transcript}`;
-        dispatchVoiceCommand(parseVoiceCommand(transcript)).catch((error) => {
+        voiceCaption.textContent = `Heard: ${transcript || "(no words recognized)"}`;
+        const match = findClosestVoiceCommand(transcript);
+        if (match.command.type === "NO_MATCH" || match.confidence < 0.9) {
+            voiceStatus.textContent = match.phrase
+                ? `Did you mean “${match.phrase}”? Say that command clearly.`
+                : "No command recognized. Try next page, search for…, or fit to width.";
+            return;
+        }
+        if (match.confidence < 1) voiceStatus.textContent = `Heard “${transcript}” — running “${match.phrase}”`;
+        dispatchVoiceCommand(match.command).catch((error) => {
             console.error("Failed to apply voice command:", error);
             voiceStatus.textContent = "Unable to apply voice command";
         });
         return;
     }
 
+    if (event.type === "interim") {
+        voiceCaption.textContent = `Listening: ${event.text || "…"}`;
+        return;
+    }
+
     if (event.type === "no-match") {
-        voiceStatus.textContent = "No command recognized. Try a supported voice command.";
+        voiceStatus.textContent = "No command recognized. Try next page, search for…, or fit to width.";
         return;
     }
 
@@ -183,11 +197,11 @@ function startLinuxRecognition() {
     }
     const recognizer = new Recognition();
     linuxRecognizer = recognizer;
-    recognizer.lang = "en-US"; recognizer.continuous = true; recognizer.interimResults = false;
+    recognizer.lang = "en-US"; recognizer.continuous = true; recognizer.interimResults = true;
     recognizer.onstart = () => handleVoiceRecognitionEvent({ type: "ready" });
     recognizer.onresult = (event) => {
         const result = event.results[event.results.length - 1];
-        if (result.isFinal) handleVoiceRecognitionEvent({ type: "result", text: result[0].transcript, confidence: result[0].confidence });
+        handleVoiceRecognitionEvent({ type: result.isFinal ? "result" : "interim", text: result[0].transcript, confidence: result[0].confidence });
     };
     recognizer.onerror = (event) => handleVoiceRecognitionEvent({ type: "error", message: `Speech recognition error: ${event.error}` });
     recognizer.onend = () => { if (linuxRecognizer === recognizer) { linuxRecognizer = null; handleVoiceRecognitionEvent({ type: "stopped" }); } };
