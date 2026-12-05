@@ -34,11 +34,15 @@ Windows uses the installed English Windows speech recognizer through System.Spee
 3. Install dependencies if needed: `npm install`
 4. Start the app: `npm start`
 
+## Automated tests
+
+Run the automated unit tests from the `frontend/` directory with `npm test`. The suite uses Node's built-in test runner and covers voice-command parsing and the standalone file helpers. PDF rendering, Electron UI behavior, microphone recognition, and read-aloud still need manual/live testing in the app.
+
 ## Project structure
 
 - `frontend/src/main/` — Electron bootstrap and isolated preload bridge
 - `frontend/src/main/utils/` — Small main-process utility modules
-- `frontend/src/renderer/` — App markup, styling, PDF rendering, search, and voice command logic
+- `frontend/src/renderer/` — App markup, styling, PDF rendering, search, and voice command logic (`voice-commands.mjs` is covered by unit tests)
 - `frontend/src/platform/` — Windows System.Speech recognizer script
 - `frontend/package.json` — Electron app scripts, dependencies, and packaging configuration
 - `frontend/viewer/` and `viewer/` — Empty PDF.js viewer placeholders; the app uses `pdfjs-dist` from npm instead

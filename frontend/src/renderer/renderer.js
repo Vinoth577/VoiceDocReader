@@ -1,5 +1,5 @@
 import * as pdfjsLib from "../../node_modules/pdfjs-dist/build/pdf.mjs";
-import { parseVoiceCommand, normalizeTranscript } from "./voice-commands.js";
+import { parseVoiceCommand, normalizeTranscript } from "./voice-commands.mjs";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
 
