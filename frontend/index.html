@@ -19,6 +19,7 @@
 
             <div class="actions">
                 <button id="openBtn" class="primary-btn">Open PDF</button>
+                <button id="closeBtn" class="tool-btn" disabled>Close PDF</button>
             </div>
         </header>
 
@@ -31,6 +32,7 @@
             <button id="fitHeightBtn" class="tool-btn" aria-label="Fit page to height" disabled>Fit height</button>
             <button id="readBtn" class="tool-btn accent" aria-label="Read page aloud">🔊 Read</button>
             <button id="voiceBtn" class="tool-btn accent" aria-label="Voice commands">🎙️ Voice</button>
+            <label class="auto-listen-control"><input id="autoListenToggle" type="checkbox" /> Auto-listen when PDF opens</label>
             <div id="pageInfo" class="page-info">No document loaded</div>
             <div id="voiceStatus" class="voice-status">Voice off</div>
         </div>

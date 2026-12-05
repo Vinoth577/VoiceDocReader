@@ -2,8 +2,20 @@ const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const path = require("path");
 const { spawn } = require("child_process");
 const { pathToFileURL } = require("url");
+const fs = require("fs");
 
 let speechProcess = null;
+const preferencesPath = path.join(app.getPath("userData"), "preferences.json");
+
+function readPreferences() {
+    try { return JSON.parse(fs.readFileSync(preferencesPath, "utf8")); }
+    catch { return {}; }
+}
+
+function writePreferences(preferences) {
+    fs.mkdirSync(path.dirname(preferencesPath), { recursive: true });
+    fs.writeFileSync(preferencesPath, JSON.stringify(preferences, null, 2), "utf8");
+}
 
 function sendVoiceEvent(webContents, message) {
     if (!webContents.isDestroyed()) {
@@ -66,6 +78,14 @@ ipcMain.handle("open-pdf", async () => {
     }
 
     return pathToFileURL(result.filePaths[0]).href;
+});
+
+ipcMain.handle("get-auto-listen", () => Boolean(readPreferences().autoListen));
+ipcMain.handle("set-auto-listen", (_event, enabled) => {
+    const preferences = readPreferences();
+    preferences.autoListen = Boolean(enabled);
+    writePreferences(preferences);
+    return preferences.autoListen;
 });
 
 ipcMain.handle("start-voice-recognition", (event) => {

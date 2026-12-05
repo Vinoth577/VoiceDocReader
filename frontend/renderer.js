@@ -21,6 +21,8 @@ const searchPrevBtn = document.getElementById("searchPrevBtn");
 const searchNextBtn = document.getElementById("searchNextBtn");
 const fitWidthBtn = document.getElementById("fitWidthBtn");
 const fitHeightBtn = document.getElementById("fitHeightBtn");
+const closeBtn = document.getElementById("closeBtn");
+const autoListenToggle = document.getElementById("autoListenToggle");
 
 const documentState = {
     pdf: null,
@@ -222,6 +224,7 @@ function updateNavigationButtons() {
     fitHeightBtn.disabled = !documentState.pdf;
     readBtn.disabled = !documentState.pdf;
     voiceBtn.disabled = !documentState.pdf || !voiceSupported;
+    closeBtn.disabled = !documentState.pdf;
     updateSearchControls();
 }
 
@@ -360,6 +363,36 @@ async function loadPdf(pdfUrl) {
     searchInput.value = "";
     searchStatus.textContent = "Enter text to search";
     await renderPage();
+    autoListenToggle.checked = await window.electronAPI.getAutoListen();
+    if (autoListenToggle.checked && voiceSupported && !listeningState.active) {
+        toggleVoiceRecognition();
+    }
+}
+
+async function closePdf() {
+    if (listeningState.active) {
+        if (linuxRecognizer) {
+            const recognizer = linuxRecognizer;
+            linuxRecognizer = null;
+            recognizer.stop();
+        } else {
+            try { await window.electronAPI.stopVoiceRecognition(); }
+            catch (error) { console.error("Failed to stop speech recognition:", error); }
+        }
+    }
+    listeningState.active = false;
+    voiceBtn.textContent = "🎙️ Voice";
+    voiceStatus.textContent = voiceSupported ? "Voice ready" : "Voice recognition unavailable";
+    documentState.pdf = null;
+    documentState.pageText = "";
+    documentState.searchMatches = [];
+    documentState.searchIndex = -1;
+    delete searchInput.dataset.query;
+    searchInput.value = "";
+    searchStatus.textContent = "Open a PDF to search";
+    setCanvasVisible(false);
+    updatePageInfo();
+    updateNavigationButtons();
 }
 
 async function openPdf() {
@@ -458,6 +491,19 @@ searchPrevBtn.addEventListener("click", () => searchDocument(searchInput.value, 
 readBtn.addEventListener("click", toggleReadCurrentPage);
 voiceBtn.addEventListener("click", toggleVoiceRecognition);
 document.getElementById("openBtn").addEventListener("click", openPdf);
+closeBtn.addEventListener("click", closePdf);
+autoListenToggle.addEventListener("change", async () => {
+    try {
+        await window.electronAPI.setAutoListen(autoListenToggle.checked);
+        if (autoListenToggle.checked && documentState.pdf && voiceSupported && !listeningState.active) {
+            toggleVoiceRecognition();
+        }
+    } catch (error) {
+        autoListenToggle.checked = !autoListenToggle.checked;
+        voiceStatus.textContent = "Could not save auto-listen preference";
+        console.error("Failed to save auto-listen preference:", error);
+    }
+});
 
 document.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -479,6 +525,12 @@ document.addEventListener("keydown", (event) => {
 });
 
 setupVoiceRecognition();
+window.electronAPI.getAutoListen().then((enabled) => {
+    autoListenToggle.checked = Boolean(enabled);
+}).catch((error) => {
+    voiceStatus.textContent = "Could not load auto-listen preference";
+    console.error("Failed to load auto-listen preference:", error);
+});
 window.addEventListener("resize", () => {
     if (documentState.pdf && viewerState.fitMode) {
         calculateFitScale(documentState.pageNum, viewerState.fitMode)

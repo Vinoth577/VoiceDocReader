@@ -155,6 +155,15 @@ button {
     opacity: 0.85;
 }
 
+.auto-listen-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
 .viewer-panel {
     position: relative;
     flex: 1;

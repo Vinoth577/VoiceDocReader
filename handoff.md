@@ -15,3 +15,11 @@
 - Added Linux recognition via Chromium Web Speech when available, using the same transcript parser/dispatcher. Unsupported Linux builds report an actionable status.
 - Kept manual listening lifecycle events synchronized with the recognizer callbacks and retained existing automatic page announcements/read-aloud behavior.
 - Verification: source-level review only; runtime verification on Windows and Linux has not been performed. Windows offline recognition requires an installed English System.Speech recognizer; Linux requires an Electron/Chromium Web Speech implementation and its configured speech service.
+
+
+## Phase 4 - Document/viewer capabilities and auto-listening
+
+- Added a separate auto-listen preference, persisted in Electron's user data directory and loaded at startup. When enabled, recognition starts after a PDF loads; manual listening remains available independently.
+- Added Close PDF, which stops the active recognizer and clears document/search state. The manual voice button remains unavailable without an open PDF, matching the agreed listening scope.
+- Case-insensitive PDF text search cycles through page matches, and fit width/height recalculates after page changes and window resize.
+- Verification: git diff --check passed. Runtime verification on Windows and Linux has not been performed.
