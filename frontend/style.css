@@ -219,3 +219,32 @@ button {
         text-align: left;
     }
 }
+
+.search-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0 4px;
+}
+
+.search-toolbar input {
+    min-width: 220px;
+    flex: 1;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: rgba(15, 23, 42, 0.8);
+    color: var(--text);
+    font: inherit;
+}
+
+.search-toolbar input:disabled {
+    opacity: 0.5;
+}
+
+.search-status {
+    min-width: 180px;
+    color: var(--muted);
+    font-size: 0.85rem;
+}

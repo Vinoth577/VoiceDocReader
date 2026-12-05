@@ -27,10 +27,19 @@
             <button id="nextBtn" class="tool-btn" aria-label="Next page" title="Next page (Right Arrow)">Next ▶</button>
             <button id="zoomOutBtn" class="tool-btn" aria-label="Zoom out">−</button>
             <button id="zoomInBtn" class="tool-btn" aria-label="Zoom in">＋</button>
+            <button id="fitWidthBtn" class="tool-btn" aria-label="Fit page to width" disabled>Fit width</button>
+            <button id="fitHeightBtn" class="tool-btn" aria-label="Fit page to height" disabled>Fit height</button>
             <button id="readBtn" class="tool-btn accent" aria-label="Read page aloud">🔊 Read</button>
             <button id="voiceBtn" class="tool-btn accent" aria-label="Voice commands">🎙️ Voice</button>
             <div id="pageInfo" class="page-info">No document loaded</div>
             <div id="voiceStatus" class="voice-status">Voice off</div>
+        </div>
+
+        <div class="search-toolbar" role="search">
+            <input id="searchInput" type="search" placeholder="Search this PDF" aria-label="Search PDF" disabled />
+            <button id="searchPrevBtn" class="tool-btn" aria-label="Previous search result" disabled>Previous match</button>
+            <button id="searchNextBtn" class="tool-btn" aria-label="Next search result" disabled>Next match</button>
+            <div id="searchStatus" class="search-status" aria-live="polite">Open a PDF to search</div>
         </div>
 
         <main class="viewer-panel">

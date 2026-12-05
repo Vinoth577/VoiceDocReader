@@ -13,15 +13,32 @@ const zoomInBtn = document.getElementById("zoomInBtn");
 const readBtn = document.getElementById("readBtn");
 const voiceBtn = document.getElementById("voiceBtn");
 const voiceStatus = document.getElementById("voiceStatus");
+const viewerPanel = document.querySelector(".viewer-panel");
+const searchInput = document.getElementById("searchInput");
+const searchStatus = document.getElementById("searchStatus");
+const searchPrevBtn = document.getElementById("searchPrevBtn");
+const searchNextBtn = document.getElementById("searchNextBtn");
+const fitWidthBtn = document.getElementById("fitWidthBtn");
+const fitHeightBtn = document.getElementById("fitHeightBtn");
 
-const state = {
+const documentState = {
     pdf: null,
     pageNum: 1,
-    zoom: 1.2,
-    text: ""
+    pageText: "",
+    searchMatches: [],
+    searchIndex: -1
 };
 
-let voiceListening = false;
+const viewerState = {
+    zoom: 1.2,
+    fitMode: null,
+    renderScale: 1
+};
+
+const listeningState = {
+    active: false
+};
+
 const voiceSupported = window.electronAPI.supportsOfflineVoiceRecognition;
 
 function setupVoiceRecognition() {
@@ -36,7 +53,7 @@ function setupVoiceRecognition() {
 
 function handleVoiceRecognitionEvent(event) {
     if (event.type === "ready") {
-        voiceListening = true;
+        listeningState.active = true;
         voiceStatus.textContent = "Listening: say next page, previous page, or go to page 5";
         voiceBtn.textContent = "🎙️ Stop";
         return;
@@ -58,13 +75,15 @@ function handleVoiceRecognitionEvent(event) {
     }
 
     if (event.type === "error") {
+        listeningState.active = false;
+        voiceBtn.textContent = "🎙️ Voice";
         voiceStatus.textContent = event.message;
         console.error("Windows speech recognition error:", event.message);
         return;
     }
 
     if (event.type === "stopped") {
-        voiceListening = false;
+        listeningState.active = false;
         voiceBtn.textContent = "🎙️ Voice";
         if (voiceStatus.textContent.startsWith("Listening:") || voiceStatus.textContent.startsWith("Starting")) {
             voiceStatus.textContent = "Offline voice ready";
@@ -136,12 +155,12 @@ function parseSpokenPageNumber(value) {
 }
 
 async function navigateFromVoice(pageNumber) {
-    if (pageNumber < 1 || pageNumber > state.pdf.numPages) {
-        voiceStatus.textContent = `Choose a page from 1 to ${state.pdf.numPages}`;
+    if (pageNumber < 1 || pageNumber > documentState.pdf.numPages) {
+        voiceStatus.textContent = `Choose a page from 1 to ${documentState.pdf.numPages}`;
         return;
     }
 
-    if (pageNumber === state.pageNum) {
+    if (pageNumber === documentState.pageNum) {
         voiceStatus.textContent = `Already on page ${pageNumber}`;
         return;
     }
@@ -156,7 +175,7 @@ async function navigateFromVoice(pageNumber) {
 }
 
 async function applyVoiceCommand(command) {
-    if (!state.pdf) {
+    if (!documentState.pdf) {
         voiceStatus.textContent = "Open a PDF first";
         return;
     }
@@ -175,24 +194,22 @@ async function applyVoiceCommand(command) {
     const pageMatch = normalized.match(/\b(?:go to|jump to)\s+(.+)$/) || normalized.match(/\bpage\s+(.+)$/);
 
     if (previousMatch) {
-        await navigateFromVoice(state.pageNum - 1);
+        await navigateFromVoice(documentState.pageNum - 1);
         return;
     }
 
     if (nextMatch) {
-        await navigateFromVoice(state.pageNum + 1);
+        await navigateFromVoice(documentState.pageNum + 1);
         return;
     }
 
     if (zoomInMatch) {
-        state.zoom = Math.min(2.5, Number((state.zoom + 0.2).toFixed(2)));
-        renderPage().catch((error) => console.error("Failed to zoom in:", error));
+        setManualZoom(viewerState.zoom + 0.2).catch((error) => console.error("Failed to zoom in:", error));
         return;
     }
 
     if (zoomOutMatch) {
-        state.zoom = Math.max(0.7, Number((state.zoom - 0.2).toFixed(2)));
-        renderPage().catch((error) => console.error("Failed to zoom out:", error));
+        setManualZoom(viewerState.zoom - 0.2).catch((error) => console.error("Failed to zoom out:", error));
         return;
     }
 
@@ -216,23 +233,26 @@ function toggleVoiceRecognition() {
         return;
     }
 
-    if (voiceListening) {
-        window.electronAPI.stopVoiceRecognition();
-        voiceListening = false;
+    if (listeningState.active) {
+        window.electronAPI.stopVoiceRecognition().catch((error) => {
+            console.error("Failed to stop Windows speech recognition:", error);
+            voiceStatus.textContent = "Could not stop voice recognition";
+        });
+        listeningState.active = false;
         voiceStatus.textContent = "Offline voice ready";
         voiceBtn.textContent = "🎙️ Voice";
         return;
     }
 
     voiceStatus.textContent = "Starting Windows offline voice recognition...";
-    voiceListening = true;
+    listeningState.active = true;
     voiceBtn.textContent = "🎙️ Stop";
     window.electronAPI.startVoiceRecognition().then((result) => {
         if (result?.error) {
             throw new Error(result.error);
         }
     }).catch((error) => {
-        voiceListening = false;
+        listeningState.active = false;
         voiceBtn.textContent = "🎙️ Voice";
         voiceStatus.textContent = error.message || "Could not start offline voice recognition";
         console.error("Failed to start Windows speech recognition:", error);
@@ -240,11 +260,11 @@ function toggleVoiceRecognition() {
 }
 
 function announcePageNumber() {
-    if (!state.pdf || !("speechSynthesis" in window)) {
+    if (!documentState.pdf || !("speechSynthesis" in window)) {
         return;
     }
 
-    const announcement = new SpeechSynthesisUtterance(`Page ${state.pageNum}`);
+    const announcement = new SpeechSynthesisUtterance(`Page ${documentState.pageNum}`);
     announcement.lang = "en-US";
     announcement.rate = 1;
     announcement.pitch = 1;
@@ -253,30 +273,112 @@ function announcePageNumber() {
 }
 
 function updatePageInfo() {
-    if (!state.pdf) {
+    if (!documentState.pdf) {
         pageInfo.textContent = "No document loaded";
         return;
     }
 
-    pageInfo.textContent = `Page ${state.pageNum} / ${state.pdf.numPages}`;
+    pageInfo.textContent = `Page ${documentState.pageNum} / ${documentState.pdf.numPages}`;
 }
 
 function updateNavigationButtons() {
-    prevBtn.disabled = !state.pdf || state.pageNum <= 1;
-    nextBtn.disabled = !state.pdf || state.pageNum >= (state.pdf?.numPages || 1);
-    zoomOutBtn.disabled = !state.pdf;
-    zoomInBtn.disabled = !state.pdf;
-    readBtn.disabled = !state.pdf;
-    voiceBtn.disabled = !state.pdf || !voiceSupported;
+    prevBtn.disabled = !documentState.pdf || documentState.pageNum <= 1;
+    nextBtn.disabled = !documentState.pdf || documentState.pageNum >= (documentState.pdf?.numPages || 1);
+    zoomOutBtn.disabled = !documentState.pdf;
+    zoomInBtn.disabled = !documentState.pdf;
+    fitWidthBtn.disabled = !documentState.pdf;
+    fitHeightBtn.disabled = !documentState.pdf;
+    readBtn.disabled = !documentState.pdf;
+    voiceBtn.disabled = !documentState.pdf || !voiceSupported;
+    updateSearchControls();
 }
 
 async function changePage(pageNumber) {
-    if (!state.pdf || pageNumber < 1 || pageNumber > state.pdf.numPages || pageNumber === state.pageNum) {
+    if (!documentState.pdf || pageNumber < 1 || pageNumber > documentState.pdf.numPages || pageNumber === documentState.pageNum) {
         return;
     }
 
-    state.pageNum = pageNumber;
+    documentState.pageNum = pageNumber;
+    if (viewerState.fitMode) {
+        viewerState.zoom = await calculateFitScale(documentState.pageNum, viewerState.fitMode);
+    }
     await renderPage();
+}
+
+async function calculateFitScale(pageNumber, mode) {
+    if (!documentState.pdf) return viewerState.zoom;
+    const page = await documentState.pdf.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const style = getComputedStyle(viewerPanel);
+    const availableWidth = viewerPanel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const availableHeight = viewerPanel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const dimension = mode === "width" ? availableWidth / base.width : availableHeight / base.height;
+    return Math.max(0.1, Math.min(5, dimension));
+}
+
+async function setFitMode(mode) {
+    if (!documentState.pdf) return;
+    viewerState.fitMode = mode;
+    viewerState.zoom = await calculateFitScale(documentState.pageNum, mode);
+    await renderPage();
+}
+
+async function setManualZoom(nextZoom) {
+    if (!documentState.pdf) return;
+    viewerState.fitMode = null;
+    viewerState.zoom = Math.max(0.7, Math.min(2.5, Number(nextZoom.toFixed(2))));
+    await renderPage();
+}
+
+async function searchDocument(query, direction = 1) {
+    if (!documentState.pdf) return;
+    const term = query.trim().toLocaleLowerCase();
+    if (!term) {
+        documentState.searchMatches = [];
+        documentState.searchIndex = -1;
+        searchStatus.textContent = "Enter text to search";
+        updateSearchControls();
+        return;
+    }
+
+    if (searchInput.dataset.query !== term) {
+        documentState.searchMatches = [];
+        for (let pageNumber = 1; pageNumber <= documentState.pdf.numPages; pageNumber += 1) {
+            const page = await documentState.pdf.getPage(pageNumber);
+            const content = await page.getTextContent();
+            const text = content.items.map((item) => item.str).join(" ");
+            const lowerText = text.toLocaleLowerCase();
+            let offset = 0;
+            while ((offset = lowerText.indexOf(term, offset)) !== -1) {
+                documentState.searchMatches.push(pageNumber);
+                offset += term.length;
+            }
+        }
+        documentState.searchIndex = -1;
+        searchInput.dataset.query = term;
+    }
+
+    if (!documentState.searchMatches.length) {
+        searchStatus.textContent = `No matches for “${query.trim()}”`;
+        updateSearchControls();
+        return;
+    }
+    if (documentState.searchIndex < 0) {
+        const currentMatch = documentState.searchMatches.findIndex((page) => page >= documentState.pageNum);
+        documentState.searchIndex = currentMatch < 0 ? 0 : currentMatch;
+    } else {
+        documentState.searchIndex = (documentState.searchIndex + direction + documentState.searchMatches.length) % documentState.searchMatches.length;
+    }
+    await changePage(documentState.searchMatches[documentState.searchIndex]);
+    searchStatus.textContent = `Match ${documentState.searchIndex + 1} of ${documentState.searchMatches.length} · page ${documentState.pageNum}`;
+    updateSearchControls();
+}
+
+function updateSearchControls() {
+    const hasPdf = Boolean(documentState.pdf);
+    searchInput.disabled = !hasPdf;
+    searchPrevBtn.disabled = !hasPdf || !documentState.searchMatches.length;
+    searchNextBtn.disabled = !hasPdf || !documentState.searchMatches.length;
 }
 
 function setCanvasVisible(isVisible) {
@@ -285,12 +387,12 @@ function setCanvasVisible(isVisible) {
 }
 
 async function renderPage() {
-    if (!state.pdf) {
+    if (!documentState.pdf) {
         return;
     }
 
-    const page = await state.pdf.getPage(state.pageNum);
-    const viewport = page.getViewport({ scale: state.zoom });
+    const page = await documentState.pdf.getPage(documentState.pageNum);
+    const viewport = page.getViewport({ scale: viewerState.zoom });
 
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
@@ -308,7 +410,7 @@ async function renderPage() {
     await page.render(renderContext).promise;
 
     const textContent = await page.getTextContent();
-    state.text = textContent.items.map((item) => item.str).join(" ");
+    documentState.pageText = textContent.items.map((item) => item.str).join(" ");
     updatePageInfo();
     updateNavigationButtons();
     announcePageNumber();
@@ -316,9 +418,15 @@ async function renderPage() {
 }
 
 async function loadPdf(pdfUrl) {
-    state.pdf = await pdfjsLib.getDocument(pdfUrl).promise;
-    state.pageNum = 1;
-    state.zoom = 1.2;
+    documentState.pdf = await pdfjsLib.getDocument(pdfUrl).promise;
+    documentState.pageNum = 1;
+    viewerState.zoom = 1.2;
+    viewerState.fitMode = null;
+    documentState.searchMatches = [];
+    documentState.searchIndex = -1;
+    delete searchInput.dataset.query;
+    searchInput.value = "";
+    searchStatus.textContent = "Enter text to search";
     await renderPage();
 }
 
@@ -341,7 +449,7 @@ async function openPdf() {
 let readingActive = false;
 
 function readCurrentPage() {
-    if (!state.pdf || !state.text) {
+    if (!documentState.pdf || !documentState.pageText) {
         voiceStatus.textContent = "No readable text on this page";
         return;
     }
@@ -354,7 +462,7 @@ function readCurrentPage() {
         return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(state.text);
+    const utterance = new SpeechSynthesisUtterance(documentState.pageText);
     utterance.lang = "en-US";
     utterance.rate = 1;
     utterance.pitch = 1;
@@ -378,30 +486,42 @@ function toggleReadCurrentPage() {
 
 
 prevBtn.addEventListener("click", async () => {
-    await changePage(state.pageNum - 1);
+    await changePage(documentState.pageNum - 1);
 });
 
 nextBtn.addEventListener("click", async () => {
-    await changePage(state.pageNum + 1);
+    await changePage(documentState.pageNum + 1);
 });
 
 zoomOutBtn.addEventListener("click", async () => {
-    if (!state.pdf) {
+    if (!documentState.pdf) {
         return;
     }
 
-    state.zoom = Math.max(0.7, Number((state.zoom - 0.2).toFixed(2)));
-    await renderPage();
+    await setManualZoom(viewerState.zoom - 0.2);
 });
 
 zoomInBtn.addEventListener("click", async () => {
-    if (!state.pdf) {
+    if (!documentState.pdf) {
         return;
     }
 
-    state.zoom = Math.min(2.5, Number((state.zoom + 0.2).toFixed(2)));
-    await renderPage();
+    await setManualZoom(viewerState.zoom + 0.2);
 });
+
+fitWidthBtn.addEventListener("click", () => setFitMode("width").catch((error) => console.error("Failed to fit page to width:", error)));
+fitHeightBtn.addEventListener("click", () => setFitMode("height").catch((error) => console.error("Failed to fit page to height:", error)));
+searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        searchDocument(searchInput.value, event.shiftKey ? -1 : 1).catch((error) => {
+            console.error("PDF search failed:", error);
+            searchStatus.textContent = "Search could not be completed";
+        });
+    }
+});
+searchNextBtn.addEventListener("click", () => searchDocument(searchInput.value, 1));
+searchPrevBtn.addEventListener("click", () => searchDocument(searchInput.value, -1));
 
 readBtn.addEventListener("click", toggleReadCurrentPage);
 voiceBtn.addEventListener("click", toggleVoiceRecognition);
@@ -417,16 +537,23 @@ document.addEventListener("keydown", (event) => {
         return;
     }
 
-    if (event.key === "ArrowLeft" && state.pageNum > 1) {
+    if (event.key === "ArrowLeft" && documentState.pageNum > 1) {
         event.preventDefault();
-        changePage(state.pageNum - 1).catch((error) => console.error("Failed to render previous page:", error));
-    } else if (event.key === "ArrowRight" && state.pdf && state.pageNum < state.pdf.numPages) {
+        changePage(documentState.pageNum - 1).catch((error) => console.error("Failed to render previous page:", error));
+    } else if (event.key === "ArrowRight" && documentState.pdf && documentState.pageNum < documentState.pdf.numPages) {
         event.preventDefault();
-        changePage(state.pageNum + 1).catch((error) => console.error("Failed to render next page:", error));
+        changePage(documentState.pageNum + 1).catch((error) => console.error("Failed to render next page:", error));
     }
 });
 
 setupVoiceRecognition();
+window.addEventListener("resize", () => {
+    if (documentState.pdf && viewerState.fitMode) {
+        calculateFitScale(documentState.pageNum, viewerState.fitMode)
+            .then((scale) => { viewerState.zoom = scale; return renderPage(); })
+            .catch((error) => console.error("Failed to update fit mode after resize:", error));
+    }
+});
 setCanvasVisible(false);
 updateNavigationButtons();
 updatePageInfo();

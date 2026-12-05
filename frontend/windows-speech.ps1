@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Check
 )
 
@@ -7,7 +7,6 @@ $ProgressPreference = "SilentlyContinue"
 
 $source = @'
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Speech.Recognition;
@@ -22,14 +21,12 @@ public static class VoiceDocSpeechListener
         string message = "{\"type\":\"" + Escape(type) + "\"";
         if (value != null)
         {
-            message += ",\"text\":\"" + Escape(value) + "\"";
             if (type == "error")
-            {
                 message = "{\"type\":\"error\",\"message\":\"" + Escape(value) + "\"";
-            }
+            else
+                message += ",\"text\":\"" + Escape(value) + "\"";
         }
         message += "}";
-
         lock (OutputLock)
         {
             Console.WriteLine(message);
@@ -45,7 +42,7 @@ public static class VoiceDocSpeechListener
             .Replace("\n", "\\n");
     }
 
-    private static string NumberWords(int number, bool useAnd = false)
+    private static string NumberWords(int number)
     {
         string[] small = {
             "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -57,9 +54,7 @@ public static class VoiceDocSpeechListener
         };
 
         if (number < 20)
-        {
             return small[number];
-        }
         if (number < 100)
         {
             int remainder = number % 10;
@@ -67,24 +62,8 @@ public static class VoiceDocSpeechListener
         }
 
         int rest = number % 100;
-        string connector = useAnd ? " and " : " ";
         return small[number / 100] + " hundred"
-            + (rest == 0 ? "" : connector + NumberWords(rest, useAnd));
-    }
-
-    private static void AddPageForms(Choices choices, int page, string words)
-    {
-        string[] numberForms = {
-            page.ToString(CultureInfo.InvariantCulture),
-            words
-        };
-        foreach (string number in numberForms)
-        {
-            choices.Add(number);
-            choices.Add("page " + number);
-            choices.Add("go to page " + number);
-            choices.Add("jump to page " + number);
-        }
+            + (rest == 0 ? "" : " " + NumberWords(rest));
     }
 
     private static SpeechRecognitionEngine CreateEngine()
@@ -100,32 +79,37 @@ public static class VoiceDocSpeechListener
                 "No English offline speech recognizer is installed. Install English speech recognition in Windows Settings.");
         }
 
-        var choices = new Choices();
         string[] commands = {
             "next", "next page", "go next page", "go to next page", "go forward", "forward",
             "previous", "previous page", "go previous page", "go to previous page",
-            "prior", "prior page", "back", "go back"
+            "prior", "prior page", "back", "go back",
+            "zoom in", "increase zoom", "larger",
+            "zoom out", "decrease zoom", "smaller",
+            "read page", "read aloud", "read this page", "read it"
         };
 
-        foreach (string command in commands)
-        {
-            choices.Add(command);
-        }
+        var commandGrammar = new GrammarBuilder(new Choices(commands));
+        commandGrammar.Culture = recognizer.Culture;
 
+        var pageNumbers = new Choices();
         for (int page = 1; page <= 999; page++)
         {
-            AddPageForms(choices, page, NumberWords(page));
-            string numberWordsWithAnd = NumberWords(page, true);
-            if (numberWordsWithAnd != NumberWords(page))
-            {
-                AddPageForms(choices, page, numberWordsWithAnd);
-            }
+            pageNumbers.Add(page.ToString(CultureInfo.InvariantCulture));
+            pageNumbers.Add(NumberWords(page));
         }
 
-        var builder = new GrammarBuilder(choices);
-        builder.Culture = recognizer.Culture;
         var engine = new SpeechRecognitionEngine(recognizer);
-        engine.LoadGrammar(new Grammar(builder));
+        engine.LoadGrammar(new Grammar(commandGrammar));
+
+        var pageGrammar = new GrammarBuilder();
+        pageGrammar.Culture = recognizer.Culture;
+        pageGrammar.Append(new Choices("go to page", "jump to page", "page"));
+        pageGrammar.Append(pageNumbers);
+        engine.LoadGrammar(new Grammar(pageGrammar));
+
+        var bareNumberGrammar = new GrammarBuilder(pageNumbers);
+        bareNumberGrammar.Culture = recognizer.Culture;
+        engine.LoadGrammar(new Grammar(bareNumberGrammar));
         return engine;
     }
 
@@ -134,9 +118,7 @@ public static class VoiceDocSpeechListener
         try
         {
             using (SpeechRecognitionEngine engine = CreateEngine())
-            {
                 Send("ready");
-            }
             return 0;
         }
         catch (Exception error)
@@ -150,37 +132,27 @@ public static class VoiceDocSpeechListener
     {
         SpeechRecognitionEngine engine = null;
         var completed = new ManualResetEvent(false);
-        bool recognized = false;
-
         try
         {
             engine = CreateEngine();
             engine.SetInputToDefaultAudioDevice();
+
             engine.SpeechRecognized += (sender, eventArgs) =>
             {
-                if (eventArgs.Result.Confidence >= 0.35)
-                {
-                    recognized = true;
+                if (eventArgs.Result.Confidence >= 0.25)
                     Send("result", eventArgs.Result.Text);
-                }
             };
+            engine.SpeechRecognitionRejected += (sender, eventArgs) => Send("no-match");
             engine.RecognizeCompleted += (sender, eventArgs) =>
             {
                 if (eventArgs.Error != null)
-                {
                     Send("error", eventArgs.Error.Message);
-                }
-                else if (!recognized && !eventArgs.Cancelled)
-                {
-                    Send("no-match");
-                }
-
                 Send("stopped");
                 completed.Set();
             };
 
+            engine.RecognizeAsync(RecognizeMode.Multiple);
             Send("ready");
-            engine.RecognizeAsync(RecognizeMode.Single);
             completed.WaitOne();
             return 0;
         }
@@ -192,9 +164,7 @@ public static class VoiceDocSpeechListener
         finally
         {
             if (engine != null)
-            {
                 engine.Dispose();
-            }
             completed.Dispose();
         }
     }
@@ -210,7 +180,7 @@ try {
         [VoiceDocSpeechListener]::Run() | Out-Null
     }
 } catch {
-    $message = $_.Exception.Message.Replace("\", "\\").Replace('"', '\"')
-    [Console]::Out.WriteLine("{`"type`":`"error`",`"message`":`"$message`"}")
+    $message = $_.Exception.Message
+    [Console]::Out.WriteLine((@{ type = "error"; message = $message } | ConvertTo-Json -Compress))
     exit 1
 }

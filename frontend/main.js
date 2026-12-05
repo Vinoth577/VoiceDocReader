@@ -130,6 +130,7 @@ ipcMain.handle("start-voice-recognition", (event) => {
                 type: "error",
                 message: `Could not start Windows speech recognition: ${error.message}`
             });
+            sendVoiceEvent(event.sender, { type: "stopped" });
         }
     });
 
